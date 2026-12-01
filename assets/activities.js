@@ -3,7 +3,11 @@ import {SOUND_NAMES,WIDE_PAIRS,SIMILAR_PAIRS,SETS,SUDDEN,CONTINUOUS} from './dat
 import {SOUND_PITCH} from './sound-pitch.js';
 import {reward} from './reward.js';
 import {markRoad,roadBar} from './road.js';
+import {createRoad} from './sound-road.js';
 
+// 2026-12-01: the road map chooses each day's set from the plan's goals (the route itself is unchanged).
+const ROAD_SETS={'S1.1':SETS[2],'S1.2':SETS[2],'S2.1':WIDE_PAIRS,'S2.2':SIMILAR_PAIRS,'S2.3':SETS[2],'S3.1':SETS[2],'S3.2':SETS[3],'S3.3':SETS[3],'S4.1':SETS[3]};
+export const soundRoad=createRoad({sets:id=>ROAD_SETS[id]||null,image:id=>`images/${id}.webp`,friendly:{L1:'نكتشف الأصوات',L2:'نميّز الأصوات',L3:'نتعرّف على الأصوات',L4:'نتذكّر الأصوات'}});
 export function createActivities({main,icon,pic,control,title,tile,button,escape,shuffle,openModal,status,drag}){
  const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
  const environment=Object.keys(SOUND_NAMES).map(Number),audio=new AudioEngine();
@@ -326,10 +330,11 @@ export function createActivities({main,icon,pic,control,title,tile,button,escape
   openModal('المسار التلقائي',`<p class="route-intro">اختر مجموعة أصوات. نبدأ بالاكتشاف ثم التمييز ثم التعرف ثم الذاكرة.</p><div class="set-library">${sets.map((set,index)=>`<button class="set-card" data-route-set="${index}" aria-label="${escape(set.map(id=>SOUND_NAMES[id]).join('، '))}">${set.map(id=>`<img src="images/${id}.webp" alt="">`).join('')}</button>`).join('')}</div>`);
   $$('[data-route-set]').forEach(card=>card.onclick=()=>{$('#modal').close();startRoute(sets[Number(card.dataset.routeSet)]);});
  }
- function startRoute(set){
+ // road: a road-map day — review days run the identification test only.
+ function startRoute(set,road=null){
   window.pickGlowColour?.();window.VocPrompts?.unlock?.();
   const extra=set.length<3?shuffle(environment.filter(id=>!set.includes(id))).slice(0,3-set.length):[];
-  autoRoute={set:[...set],full:[...set,...extra],steps:['detection','discrimination-practice','discrimination','identification-practice','identification','memory'],failed:new Set()};
+  autoRoute={set:[...set],full:[...set,...extra],steps:road?.type==='review'?['identification']:['detection','discrimination-practice','discrimination','identification-practice','identification','memory'],failed:new Set(),missed:new Set(),road};
   runStep();
  }
  function runStep(){
@@ -351,7 +356,7 @@ export function createActivities({main,icon,pic,control,title,tile,button,escape
  async function routeAfter(s){
   const own=autoRoute;if(!own)return;
   if(s.activity==='practice'){runStep();return;}
-  const passed=s.score>=8;
+  const passed=s.score>=8;own.failed.forEach(id=>own.missed.add(id));
   await repeatMissed([...own.failed]);if(autoRoute!==own)return;
   if(!passed){stopForToday(s);return;}
   markRoad(own.now);runStep();
@@ -372,10 +377,12 @@ export function createActivities({main,icon,pic,control,title,tile,button,escape
   openModal('نكمل المرة القادمة',`<div class="center"><div class="result-metric" dir="ltr">${s.score} / 10</div><p class="route-intro">نتدرّب على هذه الخطوة ونرجع لها في الجلسة القادمة.</p><div class="actions">${button('route-home','الرئيسية')}</div></div>`);
   $('#route-home').onclick=()=>{$('#modal').close();location.hash='/around';};
  }
- function finishRoute(){markRoad('memory');markRoad('done');roadBar(null);autoRoute=null;void window.VocPrompts?.say('done-1');location.hash='/around';}
+ function finishRoute(){if(autoRoute?.road)soundRoad.finish([...autoRoute.missed]);markRoad('memory');markRoad('done');roadBar(null);autoRoute=null;void window.VocPrompts?.say('done-1');location.hash='/around';}
  function render(page){
   closeRouteDialogs();autoRoute=null;roadBar(null);
-  if(page==='route'){chooseRouteSet();return;}
+  if(page==='route'){const day=soundRoad.pending();if(day){startRoute(day.keys,day);return;}chooseRouteSet();return;}
+  if(page==='today'){const next=soundRoad.nextDay();if(next?.keys?.length){const day=soundRoad.start(next);startRoute(day.keys,day);}else chooseRouteSet();return;}
+  if(page==='road'){main.innerHTML=heading('خريطة الطريق','around')+'<div class="road-host"></div>';soundRoad.render(main.querySelector('.road-host'),()=>{location.hash='/around/route';});return;}
   if(page==='detection')detectionSetup();else if(page==='discrimination')discriminationSetup();else if(page==='duration')durationSetup();else if(page==='identification')identificationSetup();else if(page==='memory')memorySetup();else if(page==='library')library();else location.hash='/around';
  }
  function hide(){autoRoute=null;closeRouteDialogs();if(current?.mode==='memory'){reset();memorySetup();}else if(current&&['detection','duration','identification'].includes(current.mode)&&current.activity!=='listen')returnToWorkplace();else stopPlayback();}

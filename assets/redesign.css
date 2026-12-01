@@ -116,3 +116,12 @@ body.route-on .app-home-brand { visibility: hidden; }
 /* أصوات من حولي has six activities: three per row on wide screens, two on phones. */
 .as-more { max-width: 600px; margin-inline: auto; }
 .as-more > a, .as-more > button { flex: 1 1 160px; max-width: 190px; }
+
+/* 2026-12-01 (suite model): footer on the home screen only; no drawer menu; no visible scroll bars;
+   the road map page uses the shared road look (assets/road-map.css). */
+body[data-screen="activity"] .suite-footer{display:none}
+#menu-toggle,[data-suite-menu]{display:none!important}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+.road-host{width:min(560px,100%);margin:0 auto;padding:8px 16px 24px;box-sizing:border-box}
+.road-sheet-body img{background:#fff}

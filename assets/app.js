@@ -37,7 +37,7 @@ function renderHome(){
  main.innerHTML=`<section class="as-home">
 <header class="as-hero"><button type="button" class="as-logo app-logo-download" data-sound-download aria-label="تنزيل محتوى التطبيق" title="تنزيل محتوى التطبيق" aria-haspopup="dialog"><img src="images/logo.webp" width="180" height="180" alt=""></button><div><h1>${APP.title}</h1><p>${APP.tagline}</p></div></header>
 <ol class="as-road" aria-label="طريق اليوم">${ROAD.map(([id,label,ic],i)=>`<li class="${reached.includes(id)?'done':i===next?'next':''}" style="--i:${i}"><span>${roadIcon(icon,ic)}</span><b>${label}</b></li>`).join('')}</ol>
-<a class="as-start" href="#/around/route">${icon('play')}<span>${reached.includes('done')?'نلعب مرة ثانية':'ابدأ'}</span></a>
+<a class="as-start" href="#/around/today">${icon('play')}<span>${reached.includes('done')?'نلعب مرة ثانية':'ابدأ'}</span></a>
 <nav class="as-more" aria-label="الأنشطة"><a href="#/around/detection">${icon('ear')}<span>اكتشاف الصوت</span></a><a href="#/around/discrimination">${icon('sound')}<span>التمييز السمعي</span></a><a href="#/around/identification">${icon('target')}<span>التعرف على الصوت</span></a><a href="#/around/duration">${icon('clock')}<span>طويل وقصير</span></a><a href="#/around/memory">${icon('memory')}<span>الذاكرة</span></a><a href="#/around/library">${icon('book')}<span>مكتبة الأصوات</span></a></nav>
 </section><footer class="app-home-footer" lang="en" dir="ltr"><p>SPEECH AND LANGUAGE PATHOLOGY</p><p><strong>Ahmad Ghanem</strong></p><p>Latakia - Syria</p><p><a href="mailto:slp.ahmadghanem@gmail.com">slp.ahmadghanem@gmail.com</a></p></footer>`;
 }
