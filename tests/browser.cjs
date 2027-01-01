@@ -1,104 +1,53 @@
-// Legacy activity suite from the tools repository (moved 2026-11-25); run it with `npm run test:legacy`.
-// The checked suite is tests/redesign-browser.cjs.
-const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http');
-const {chromium,webkit}=require(process.env.SOUNDS_PLAYWRIGHT||'playwright');
-const {solveParentGate}=require('../../tests/solve-parent-gate.cjs');
-const root=path.resolve(__dirname,'../../..'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.m4a':'audio/mp4'};
-const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(!file.startsWith(root+path.sep))return res.writeHead(403).end();fs.readFile(file,(e,b)=>{if(e)return res.writeHead(404).end();res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.end(b);});});
-(async()=>{
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- const engine=(process.env.SOUNDS_ENGINE||process.env.APP_ENGINE)==='webkit'?webkit:chromium;
- const browser=await engine.launch({headless:true,...(engine===chromium?{channel:'chrome'}:{})});let page;
- try{
-  const context=await browser.newContext({viewport:{width:1280,height:800},serviceWorkers:'block'});
-  await context.addInitScript(()=>{
-   if(!localStorage.getItem('auditory-rehabilitation-children-v1'))localStorage.setItem('auditory-rehabilitation-children-v1',JSON.stringify({schema:1,active:'ali',children:[{id:'ali',name:'علي',role:'child',words:{keep:true},senb:{mastery:{keep:true}},taffaha:{attempts:[{keep:true}]},apps:{voc:true}},{id:'hamada-admin',name:'Hamada',role:'admin',apps:{}}]}));
-   window.audioLog=[];window.playingAudio=null;window.clipMs=1100;window.modelPairs=[];window.countSteps=[];window.demoDrops=0;
-   const timeout=setTimeout.bind(window);window.setTimeout=(fn,ms,...args)=>timeout(fn,[1000,3000,1200,700,200,300].includes(ms)?40:ms===650?180:ms,...args);
-   const animate=Element.prototype.animate;Element.prototype.animate=function(frames,options){return animate.call(this,frames,typeof options==='object'?{...options,duration:Math.min(options.duration,180)}:options);};
-   const nativeFetch=fetch.bind(window);window.fetch=async(...args)=>{const response=await nativeFetch(...args);if(String(args[0]).includes('sounds/')){const arrayBuffer=response.arrayBuffer.bind(response);response.arrayBuffer=async()=>{const result=await arrayBuffer();window.decodingURL=String(args[0]);return result;};}return response;};
-   class Context{
-    constructor(){this.state='running';this.destination={};}resume(){return Promise.resolve();}createBuffer(){return {silent:true};}
-    decodeAudioData(){return window.failAudio?Promise.reject(Error('Audio failure')):Promise.resolve({duration:window.clipMs/1000,url:window.decodingURL});}
-    createBufferSource(){return {connect(){},disconnect(){},stop(){clearTimeout(this.timer);if(window.playingAudio===this.buffer?.url)window.playingAudio=null;},start(){if(this.buffer.silent){queueMicrotask(()=>this.onended?.());return;}audioLog.push(this.buffer.url);window.playingAudio=this.buffer.url;this.timer=timeout(()=>{window.playingAudio=null;this.onended?.();},window.clipMs);}};}
-   }window.AudioContext=Context;
-   new MutationObserver(records=>{for(const change of records){if(change.target.id==='countdown-number'&&change.attributeName==='data-step')countSteps.push(change.target.dataset.step);if(change.target.classList?.contains('memory-model-pair')){const pair=[...document.querySelectorAll('.memory-model-pair')];if(pair.length===2&&pair[0].dataset.sound===pair[1].dataset.sound)modelPairs.push(pair[0].dataset.sound);}}}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-step','class']});
-   new MutationObserver(changes=>{for(const change of changes)for(const node of change.addedNodes)if(node.classList?.contains('demo-ghost'))window.demoDrops++;}).observe(document,{childList:true,subtree:true});
-  });
-  await context.route('https://**',route=>route.abort());page=await context.newPage();page.setDefaultTimeout(12000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${server.address().port}/tools/auditory-rehabilitation/index.html`);
-  const go=async(route,selector)=>{await page.evaluate(route=>{if(location.hash==='#/'+route)history.replaceState(null,'','#/home');location.hash='/'+route;},route);await page.locator(selector).first().waitFor();};
-  const mode=async(prefix,value)=>{if(!await page.locator(`#${prefix}-${value}`).isVisible())await page.locator('[data-suite-settings]:visible').click();await page.locator(`#${prefix}-${value}`).click();};
-  const records=()=>page.evaluate(()=>SoundProgress.report().sessions.flatMap(session=>session.records.map(record=>({...record,kind:session.kind,skill:session.skill}))));
-  const ready=selector=>page.waitForFunction(selector=>{const node=document.querySelector(selector);return node&&!node.disabled&&!document.querySelector('#session-countdown').open&&!document.querySelector('#answer-feedback');},selector);
-  const target=()=>page.evaluate(()=>audioLog.at(-1).match(/(?:^|\/)(\d+)\.m4a$/)[1]);
-  async function drop(card){const from=await card.boundingBox(),to=await page.locator('#identify-target').boundingBox();await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:5});await page.mouse.up();}
-  async function fit(){const result=await page.evaluate(()=>({width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight,main:document.querySelector('main').getBoundingClientRect().bottom,buttons:[...document.querySelectorAll('main button,main a')].filter(node=>node.getClientRects().length).map(node=>{const r=node.getBoundingClientRect();return [r.x,r.y,r.right,r.bottom,r.width,r.height,node.getAttribute('aria-label')];})}));assert.ok(result.scrollWidth<=result.width+1&&result.scrollHeight<=result.height+1,JSON.stringify(result));for(const [x,y,right,bottom,w,h,label]of result.buttons)assert.ok(x>=-1&&y>=-1&&right<=result.width+1&&bottom<=result.height+1&&w>=43&&h>=43,JSON.stringify({label,x,y,right,bottom,w,h,...result}));}
-  // Tick/cross detection accepts a response during the actual audio buffer.
-  await go('around/detection','#sudden');await page.locator('#sudden').click();let before=0,presentCount=0;
-  for(let i=0;i<10;i++){
-   await ready('#heard');const count=await page.evaluate(()=>audioLog.length),present=count>before;before=count;presentCount+=Number(present);
-   assert.equal(await page.locator('.detect-bucket,.detect-toy').count(),0);if(present){assert.ok(await page.evaluate(()=>!!playingAudio));assert.equal(await page.locator('.detect-ear').evaluate(node=>getComputedStyle(node.querySelector('svg')).animationName),'rehab-ear-dance');}
-   const heard=i===0?!present:present;await page.locator(heard?'#heard':'#silent').click();await page.locator('#answer-feedback').waitFor();assert.equal(await page.locator('#answer-feedback').getAttribute('class'),`answer-feedback ${i===0?'incorrect':'correct'}`);
-  }
-  await page.locator('#session-again').waitFor();assert.equal(presentCount,5);assert.equal(await page.locator('.result-metric').innerText(),'9 / 10');assert.equal((await records()).filter(r=>r.skill==='detection').length,10);
-  console.log('Detection passed');
-  // Every discrimination/identification variant keeps all choices during its glove model.
-  const setups=[['around/discrimination','#wide',true],['around/discrimination','#similar',true],['around/identification','#two-set',true],['around/identification','#closed-set',true],['around/identification','#closed-set',5],['around/identification','#open-set',false]];
-  for(const [route,choice,sets]of setups){console.log('Checking',route,choice);
-   await go(route,choice);await page.locator(choice).click();if(sets)await page.locator('.set-card').nth(typeof sets==='number'?sets:0).click();await page.locator('#identify-target').waitFor();
-   await page.locator('#identify-target').click();await ready('.answer-grid button');let id=await target();let wrong=page.locator(`.answer-grid button:not([data-sound="${id}"])`).first();
-   await drop(wrong);await page.locator('#answer-feedback.incorrect').waitFor();assert.equal(await page.locator('#identify-target img').count(),1,'Drop fills the target before cross feedback');await ready('#identify-target');
-   await page.locator('#identify-target').click();await ready('.answer-grid button');id=await target();await drop(page.locator(`.answer-grid [data-sound="${id}"]`));await page.locator('#answer-feedback.correct').waitFor();await ready('#identify-target');
-   const scoredBefore=(await records()).filter(r=>r.kind==='assessment').length;
-   const drops=await page.evaluate(()=>demoDrops);await mode('identify','practice');await page.locator('.demo-glove').waitFor();assert.equal(await page.locator('.practice-covered').count(),0);assert.ok(await page.locator('.answer-grid img').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).visibility==='visible')));await page.waitForFunction(previous=>demoDrops>previous,drops);
-   await ready('.answer-grid button');assert.equal((await records()).filter(r=>r.kind==='assessment').length,scoredBefore,'Model never becomes a test answer');id=await target();await drop(page.locator(`.answer-grid [data-sound="${id}"]`));await page.locator('#answer-feedback.correct').waitFor();await ready('.answer-grid button');
-   await mode('identify','test');await ready('.answer-grid button');assert.ok(await page.evaluate(()=>!!playingAudio),'Choices are live during test playback');id=await target();
-   await drop(page.locator(`.answer-grid [data-sound="${id}"]`));await page.locator('#answer-feedback.correct').waitFor();assert.equal((await records()).filter(r=>r.kind==='assessment').length,scoredBefore+1,'Dragging records exactly one test answer');
-  }
-  console.log('Identification passed');
-  // Duration marks stay attached to short/long, including after position shuffling.
-  await go('around/duration','#duration-cards');await mode('duration','practice');await page.locator('.demo-glove').waitFor();assert.equal(await page.locator('.practice-covered').count(),0);await page.waitForFunction(()=>document.querySelector('.duration-card.matched.cue'));await page.screenshot({path:'/private/tmp/rehab-duration-model.png'});
-  await ready('#duration-cards button');await mode('duration','test');let lastPosition=null;
-  for(let i=0;i<10;i++){
-   await ready('#duration-cards button');const type=await page.evaluate(()=>audioLog.at(-1).includes('/long/')?'long':'short');
-   const styles=await page.locator('#duration-cards button').evaluateAll(nodes=>nodes.map(node=>({type:node.dataset.duration,stripe:getComputedStyle(node.querySelector('.duration-stripe')).backgroundColor,dot:getComputedStyle(node.querySelector('.duration-dot')).backgroundColor})));
-   for(const row of styles){assert.equal(row.stripe,row.dot);assert.equal(row.stripe,row.type==='short'?'rgb(228, 181, 55)':'rgb(41, 155, 208)');}
-   const position=styles.findIndex(row=>row.type===type);if(lastPosition!==null)assert.notEqual(position,lastPosition);lastPosition=position;
-   assert.equal(await page.locator('#sound-progress').getAttribute('data-duration'),type);await page.locator(`#duration-cards [data-duration="${type}"]`).click();await page.locator('#answer-feedback.correct').waitFor();
-  }
-  await page.locator('#session-again').waitFor();assert.equal(await page.locator('.result-metric').innerText(),'10 / 10');
-  console.log('Duration passed');
-  // All pairs are modelled together before any memory response can be scored.
-  await go('around/memory','[data-size="6"]');await page.locator('[data-size="6"]').click();await page.locator('#session-countdown[open]').waitFor();assert.equal(await page.locator('.memory-grid button:enabled').count(),0);
-  await page.waitForFunction(()=>document.querySelectorAll('.memory-grid .hidden-face').length===6);assert.equal(new Set(await page.evaluate(()=>modelPairs)).size,3);assert.deepEqual((await page.evaluate(()=>countSteps)).slice(-3),['1','2','3']);
-  const pairs=await page.locator('.memory-grid button').evaluateAll(nodes=>{const pairs={};nodes.forEach(node=>(pairs[node.dataset.sound]??=[]).push(node.dataset.index));return Object.values(pairs);});
-  const memoryBefore=(await records()).filter(r=>r.skill==='memory'&&r.kind==='assessment').length;assert.equal(memoryBefore,0);
-  for(const pair of pairs){for(const index of pair)await page.locator(`.memory-grid [data-index="${index}"]`).click();}
-  assert.equal((await records()).filter(r=>r.skill==='memory'&&r.kind==='assessment').length,3);await go('around/library','.pitch-library');
-  console.log('Memory passed');
-  // Three colored pitch columns fit without page scrolling. Page controls keep small-screen targets usable.
-  for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:320,height:480},{width:844,height:390},{width:568,height:320}]){
-   console.log('Library layout',viewport);await page.setViewportSize(viewport);await page.waitForTimeout(100);let safety=0;while(await page.locator('#pitch-prev').isEnabled())await page.locator('#pitch-prev').click();const seen=new Set();
-   do{assert.ok(safety++<30,'Pagination terminates');await fit();(await page.locator('.pitch-grid [data-sound]').evaluateAll(nodes=>nodes.map(node=>node.dataset.sound))).forEach(id=>seen.add(id));if(await page.locator('#pitch-next').isDisabled())break;await page.locator('#pitch-next').click();}while(true);
-   assert.equal(seen.size,50,'All 50 sounds remain available');assert.equal(await page.locator('.pitch-column').count(),3);
-  }
-  await page.setViewportSize({width:1280,height:800});await page.waitForTimeout(100);await page.screenshot({path:'/private/tmp/rehab-pitch-library.png'});
-  // Active game layouts retain the viewport fit after adding timelines and ear animation.
-  for(const viewport of [{width:320,height:480},{width:390,height:844},{width:844,height:390},{width:568,height:320}]){
-   await page.setViewportSize(viewport);await go('around/duration','#duration-cards');await fit();
-   await go('around/identification','#open-set');await page.locator('#open-set').click();await page.locator('.answer-grid').waitFor();await fit();
-   await go('around/memory','[data-size="12"]');await page.locator('[data-size="12"]').click();await fit();
-   await go('around/detection','#sudden');await page.locator('#sudden').click();await ready('#heard');await fit();
-  }
-  await page.setViewportSize({width:1280,height:800});
-  // Visual report agrees with actual records and preserves unrelated learning data.
-  await go('home','.app-home-action');await page.locator('[data-suite-control=report]:visible').click();await page.locator('#sound-report[open]').waitFor();assert.equal(await page.locator('.sound-score-ring').count(),1);assert.ok(await page.locator('.sound-skill-charts article').count()>=4);await page.locator('#sound-report').evaluate(node=>node.getAnimations().forEach(animation=>animation.finish()));await page.screenshot({path:'/private/tmp/rehab-visual-report.png'});await page.setViewportSize({width:390,height:844});assert.ok(await page.locator('#sound-report').evaluate(node=>node.scrollWidth<=node.clientWidth));await page.screenshot({path:'/private/tmp/rehab-visual-report-mobile.png'});await page.keyboard.press('Escape');await page.setViewportSize({width:1280,height:800});
-  assert.deepEqual(await page.evaluate(()=>({words:SoundProgress.active().words,senb:SoundProgress.active().senb,taffaha:SoundProgress.active().taffaha})),{words:{keep:true},senb:{mastery:{keep:true}},taffaha:{attempts:[{keep:true}]}});
-  await page.locator('[data-suite-control=profile]:visible').click();await solveParentGate(page);assert.equal(await page.locator('#sound-profile [data-account-id=hamada-admin]').count(),0);await page.locator('#sound-child-name').fill('Hamada');await page.locator('#sound-profile [type=submit]').click();assert.equal(await page.evaluate(()=>SoundProgress.isAdmin()),true);assert.equal(await page.locator('[data-suite-apps],[data-suite-app]').count(),0);
-  // Navigation cancels an in-flight memory model and its countdown.
-  await go('around/memory','[data-size="4"]');await page.locator('[data-size="4"]').click();await page.locator('#session-countdown[open]').waitFor();await page.evaluate(()=>location.hash='/home');await page.locator('.app-home-action').first().waitFor();await page.waitForTimeout(300);assert.equal(await page.locator('#session-countdown[open],.demo-glove,.demo-ghost').count(),0);
-  assert.deepEqual(errors,[]);await context.close();console.log('PASS: auditory detection tick/cross and early responses, all identification/discrimination models and sandbox feedback, live drag responses, duration cues and shuffling, complete automatic memory preview, pitch library layouts, graphical reports, typed Hamada access and cancellation.');
- }catch(error){await page?.screenshot({path:'/private/tmp/rehab-interactions-error.png',fullPage:true}).catch(()=>{});throw error;}
- finally{server.closeAllConnections();server.close();await browser.close();}
-})().catch(error=>{console.error(error);process.exitCode=1;server.closeAllConnections();server.close();});
+/* Plays the whole app in a real browser in both languages: every day of the course to the end, a missed answer, the games, the
+ * tests, the report with its PDF, what a family sees, and phone and tablet sizes.
+ * node tests/browser.cjs [chromium|webkit] [ar|en] [part of a test name] (sounds are listed, not played: window.SOUND_TEST) */
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { playwright, serve } = require('./serve.cjs'), engine = process.argv[2] || 'chromium', only = process.argv[3], part = process.argv[4], KEY = 'auditory-rehabilitation-children-v1', shots = process.env.SHOTS;
+const DRIVER = () => { window.SOUND_TEST = 1; window.PLAN_WRONG = 0; setInterval(() => { // answers like a child: right, or wrong the first time while PLAN_WRONG > 0
+    const s = window.SoundApp?.state(); if (!s || !['play', 'test'].includes(s.view)) return; const right = s.right;
+    if (document.querySelector('.gate,.brake')) { right?.click(); return; }
+    const memo = [...document.querySelectorAll('.memo.back')], on = document.querySelector('.memo.on:not(.back)'); if (memo.length) { (on && memo.find(m => m.dataset.w === on.dataset.w) || memo[0]).click(); return; }
+    if (!right) return; const all = [...document.querySelectorAll('.friends .friend,.judge button,.len')], no = all.find(b => b !== right); if (window.PLAN_WRONG > 0 && no?.onclick) { window.PLAN_WRONG--; no.click(); } else right.click(); }, 12); };
+serve().then(async ({ server, port }) => {
+    const browser = await playwright[engine].launch(), T = Date.now(); let bad = false;
+    const run = async (lang, name, fn, size = { width: 1024, height: 768 }) => {
+        if (part && !name.includes(part)) return;
+        const context = await browser.newContext({ viewport: size, reducedMotion: 'reduce', acceptDownloads: true }), page = await context.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('response', r => { if (r.status() > 399) errors.push(r.status() + ' ' + r.url()); }); page.setDefaultTimeout(20000);
+        await page.addInitScript(DRIVER); await page.addInitScript(([key, lang]) => { if (localStorage.ready) return; localStorage.ready = 1; localStorage.setItem('speech-entry-v1', '{"mode":"therapist"}'); localStorage.setItem('auditory-rehabilitation-therapist', 'on'); localStorage.setItem('around-lang-v1', lang); localStorage.setItem(key, JSON.stringify({ schema: 1, active: 'k1', deletedChildren: {}, children: [{ id: 'k1', name: 'تالا', created: '2026-12-01', level: 'moderate', role: 'child', soundApps: { 'auditory-rehabilitation': { sessions: [] } } }] })); }, [KEY, lang]);
+        await page.goto(`http://localhost:${port}/`); await page.waitForFunction(() => window.SoundApp);
+        try { await fn(page, k => page.evaluate(k => JSON.parse(localStorage.getItem(k)), k), async n => { if (!shots) return; await page.waitForFunction(() => [...document.images].every(i => i.complete)).catch(() => {}); await page.screenshot({ path: `${shots}/${lang}-${n}.png` }); }); assert.deepEqual(errors, []); console.log('ok', lang, name); } catch (error) { bad = true; console.error('FAIL', lang, name, error.message.slice(0, 700), errors.slice(0, 4)); if (shots) await page.screenshot({ path: `${shots}/fail-${lang}-${name.split(' ')[0]}.png` }); } await context.close();
+    };
+    const box = d => d.children[0].soundApps['auditory-rehabilitation'], ended = page => page.waitForFunction(() => SoundApp.state().view === 'end', null, { timeout: 60000 });
+    for (const lang of only ? [only] : ['ar', 'en']) {
+        await Promise.all([0, 1, 2].map(k => run(lang, `every day, part ${k + 1}`, async (page, read) => {
+            const days = (await page.evaluate(l => COURSES[l].days.map(d => d.id), lang)).filter((_, i) => i % 3 === k), heard = new Set();
+            for (const id of days) { await page.evaluate(id => { window.SOUND_LOG = []; SoundApp.run(COURSES[AppLang.lang].days.find(d => d.id === id)); }, id); await ended(page).catch(() => { throw Error('stuck in ' + id); }); (await page.evaluate(() => SOUND_LOG)).forEach(x => heard.add(x)); }
+            for (const x of heard) assert.ok(fs.existsSync(path.join(__dirname, '../assets/snd', (x.startsWith('env/') ? '' : lang + '/') + x + '.m4a')), 'no recording ' + x); const own = box(await read(KEY)); assert.equal(own.sessions.length, days.length); assert.ok(own.sessions.every(s => s.done && s.records.every(r => r.ok === 1 || r.g === 'memory'))); assert.equal(own.sessions.every(s => s.lang === 'en'), lang === 'en');
+            await page.click('.end [data-go=home]'); assert.equal(await page.locator('.pips .got').count(), days.length);
+        })));
+        await run(lang, 'a missed answer comes back', async page => {
+            for (const [day, want] of [['far-1', { who: 6, judge: 6 }], ['order-1', { order: 4 }], ['length-1', { halt: 4, length: 6 }], ['act-1', { act: 6 }]]) {
+                await page.evaluate(id => { PLAN_WRONG = 3; SoundApp.run(COURSES[AppLang.lang].days.find(d => d.id === id)); }, day); await ended(page); const records = await page.evaluate(() => SoundApp.state().records); for (const [g, n] of Object.entries(want)) assert.equal(records.filter(r => r.g === g).length, n, g); assert.ok(records.some(r => r.ok === 0), day); assert.ok(records.every(r => r.ok == null || (r.ok === 1) === (r.g === 'judge' ? r.r === (r.x === r.t ? 1 : 0) : r.g === 'halt' ? r.r === 'ok' : r.t === r.r)), day + ' marks');
+            }
+        });
+        await run(lang, 'games and own pair', async (page, read, shot) => {
+            await page.click('.foot [data-go=games]'); await shot('games'); for (const g of ['door', 'halt', 'who', 'judge', 'memory', 'noise', 'order', 'act']) { await page.click(`[data-game=${g}]`); await ended(page); await page.click('.end [data-go=games]'); }
+            await page.click('[data-go=home]'); await page.click('.foot [data-tools]'); await shot('tools'); await page.click('#open-pair'); await page.locator('[data-pick]').nth(4).click(); await page.locator('[data-pick]').nth(9).click(); await shot('pair'); await page.click('[data-own]'); await ended(page); const own = box(await read(KEY)); assert.equal(own.sessions.length, 9); assert.ok(own.sessions.every(s => !s.done && !s.day));
+        });
+        await run(lang, 'tests, report and PDF', async (page, read, shot) => {
+            for (const [id, n] of [['hear', 10], ['length', 10], ['farm', 10], ['noise', 9], ['order', 6], ['act', 9], ['all', 30]]) { await page.click('.foot [data-tools]'); await page.click('#open-tests'); if (id === 'hear') await shot('tests'); await page.evaluate(() => { PLAN_WRONG = 3; }); await page.click(`[data-test=${id}]`); await page.waitForFunction(() => SoundApp.state().view === 'result', null, { timeout: 60000 }); assert.equal(await page.evaluate(() => SoundApp.state().records.length), n, id); await page.waitForTimeout(200); await shot('result-' + id); await page.click('[data-go=tools]'); await page.click('#tools-home'); }
+            assert.ok(box(await read(KEY)).sessions.every(s => s.mode === 'test')); assert.equal(await page.locator('.stop .star').count(), 0); await page.evaluate(() => { location.hash = 'report'; }); await page.waitForSelector('#report .graph'); await page.waitForTimeout(300);
+            const [file] = await Promise.all([page.waitForEvent('download'), page.click('[data-pdf]')]); assert.match(file.suggestedFilename(), /\.pdf$/); if (shots) await file.saveAs(`${shots}/${lang}-report.pdf`);
+        });
+        await run(lang, 'family', async page => {
+            await page.evaluate(() => { SuiteChild.family = true; document.documentElement.classList.add('suite-family'); }); await page.waitForTimeout(150);
+            assert.equal(await page.locator('.foot button').count(), 3); for (const v of ['report', 'tests', 'tools']) { await page.evaluate(v => { location.hash = v; }, v); await page.waitForTimeout(60); assert.equal(await page.evaluate(() => document.body.dataset.view), 'home', v); } assert.ok(!/%|013/.test(await page.locator('#app').innerText()));
+        });
+        for (const [w, h] of [[360, 640], [390, 844], [820, 1180], [844, 390], [1280, 800]]) await run(lang, `fits ${w}x${h}`, async (page, read, shot) => {
+            const fits = async what => { const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(over <= 1, `${what} is ${over}px too wide`); }; await fits('home'); await shot(`home-${w}`);
+            await page.evaluate(() => { AudioContext.prototype.decodeAudioData = function (b, ok) { ok(this.createBuffer(1, 44100, 44100)); }; }); // Chromium here has no m4a
+            for (const v of ['games', 'library', 'tools', 'tests', 'report', 'pair']) { await page.evaluate(v => { location.hash = v; }, v); await page.waitForTimeout(80); await fits(v); } await page.evaluate(() => { location.hash = 'home'; });
+            for (const [g, day] of [['who', 'farm-1'], ['judge', 'far-1'], ['memory', 'farm-1'], ['door', 'hear-1'], ['halt', 'hear-1'], ['length', 'length-1'], ['noise', 'noise-1'], ['order', 'order-1'], ['act', 'act-2']]) { await page.evaluate(([g, day]) => { SOUND_TEST = 0; Sound.play = () => new Promise(r => setTimeout(r, 250)); SoundApp.run(COURSES[AppLang.lang].days.find(d => d.id === day), [g], 'practice'); }, [g, day]); await page.waitForTimeout(500); await fits(g); const low = await page.evaluate(() => document.querySelector('.work').getBoundingClientRect().bottom - innerHeight); assert.ok(low <= 2, `${g} is ${Math.round(low)}px below the screen`); await shot(`${g}-${w}`); }
+        }, { width: w, height: h });
+    }
+    await browser.close(); server.close(); console.log(engine, Math.round((Date.now() - T) / 1000) + ' s'); process.exit(bad ? 1 : 0);
+});

@@ -2,14 +2,14 @@
   "id": "./",
   "name": "أصوات من حولي",
   "short_name": "أصوات من حولي",
-  "description": "أصوات من حولي: اكتشاف الصوت والتمييز والتعرف والذاكرة السمعية.",
+  "description": "يتعلّم الطفل أن يسمع أصوات البيت والشارع والحيوانات ويعرفها",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f8fafc",
-  "theme_color": "#0284c7",
+  "theme_color": "#f8fafc",
   "categories": [
     "education",
     "kids"
@@ -36,24 +36,8 @@
   ],
   "shortcuts": [
     {
-      "name": "اكتشاف الصوت",
-      "url": "./index.html#/around/detection"
-    },
-    {
-      "name": "التمييز السمعي",
-      "url": "./index.html#/around/discrimination"
-    },
-    {
-      "name": "التعرف على الصوت",
-      "url": "./index.html#/around/identification"
-    },
-    {
-      "name": "الذاكرة",
-      "url": "./index.html#/around/memory"
-    },
-    {
-      "name": "مكتبة الأصوات",
-      "url": "./index.html#/around/library"
+      "name": "ألعاب",
+      "url": "./index.html#games"
     }
   ],
   "orientation": "any",

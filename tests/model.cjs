@@ -1,0 +1,30 @@
+/* The course, the goals and the road without a browser. node tests/model.cjs */
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), A = path.join(__dirname, '../assets'), read = f => fs.readFileSync(`${A}/${f}`, 'utf8');
+function app(lang, child) { // the files of the app in one language, with one child
+    const saved = new Map([['auditory-rehabilitation-children-v1', JSON.stringify({ schema: 1, active: 'k', children: [{ id: 'k', name: 'x', level: 'easy', soundApps: { 'auditory-rehabilitation': {} }, ...child }] })]]), w = { AppLang: lang && { lang }, localStorage: { getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) } }; w.window = w.globalThis = w;
+    for (const f of ['course', 'store', 'intervention-goals', 'plan-auto', 'road']) if (lang || f === 'intervention-goals') new Function('globalThis', 'window', 'localStorage', 'module', read(f + '.js'))(w, w, w.localStorage, undefined); return w;
+}
+const ago = n => new Date(Date.now() - n * 864e5).toISOString();
+for (const lang of ['ar', 'en']) {
+    const w = app(lang), C = w.COURSES[lang], G = w.InterventionGoals; assert.equal(C.stations.length, 10); assert.deepEqual(C.stations.map(s => s[0]), G.ROWS.map(r => r[0]));
+    for (const [id, , , days] of G.ROWS) assert.equal(C.days.filter(d => d.station === id).length, days, lang + id);
+    const img = p => assert.ok(fs.existsSync(`${A}/img/${p}.webp`), 'no picture ' + p), snd = s => assert.ok(fs.existsSync(`${A}/snd/${s}.m4a`), 'no recording ' + s);
+    for (const [k, s] of Object.entries(C.sounds)) { img(s[1]); snd('env/' + k); snd(`${lang}/name-${k}`); } for (const [k, a] of Object.entries(C.act)) { img(a[1]); snd(`${lang}/act-${k}`); } Object.values(C.pics).forEach(img); C.stations.forEach(s => img(s[3])); Object.values(G.SOUND).forEach(k => assert.ok(C.sounds[k], k));
+    for (const d of C.days) { assert.ok(d.s.length > 1 && new Set(d.s).size === d.s.length); d.s.forEach(k => assert.ok(C.sounds[k], d.id + k)); if (d.bed) snd('env/bed_' + d.bed); if (d.station === 'act') d.s.forEach(k => assert.ok(C.act[k], k)); }
+    for (const m of read('app.js').matchAll(/line\(r, '([a-z]+)'\)/g)) snd(`${lang}/line-${m[1]}`);
+    // The road: a passed day opens the next one; a day tried on three days gives way to the next; a finished plan brings the next plan.
+    const P = w.SoundProgress, R = w.SoundRoad, pre = lang === 'en' ? 'en-' : '', done = (day, n, ok) => P.saveSession({ id: day + n, date: ago(n), mode: 'road', by: 'therapist', ...(lang === 'en' ? { lang } : {}), day, done: true, records: Array.from({ length: 10 }, (_, i) => ({ s: day.replace(/-\d$/, ''), d: day, g: 'who', t: 'cow', r: 'cow', ok: i < ok ? 1 : 0, n: 2 })) });
+    w.PlanAuto.run(); assert.deepEqual(P.intervention().goals.map(g => g.id), ['hear', 'length', 'far', 'farm'].map(x => pre + x)); assert.equal(R.now().next, 'hear-1'); done('hear-1', 9, 9); assert.equal(R.now().next, 'hear-2'); for (const n of [8, 7, 6]) done('hear-2', n, 5); assert.equal(R.now().next, 'hear-3');
+    done('hear-2', 5, 8); done('hear-3', 5, 8); assert.equal(R.now().id, 'length'); w.PlanAuto.run(); assert.ok(P.intervention().goals[0].achieved);
+    for (const d of C.days.filter(d => ['length', 'far', 'farm'].includes(d.station))) done(d.id, 1, 10); w.PlanAuto.run(); assert.ok(P.intervention().goals.some(g => g.id === pre + 'home')); assert.equal(R.now().id, 'home');
+}
+// Both languages of one child stay apart in the app and are both on the clinic board; the answers of the old app live on.
+const old = (skill, activity, n, ok, more) => ({ id: skill + n, date: ago(n), skill, activity, kind: 'assessment', partial: false, records: Array.from({ length: 4 }, (_, i) => ({ target: '11', response: i < ok ? '11' : '33', label: 'بقرة', correct: i < ok, choices: 2, ...more })) });
+const child = { soundApps: { 'auditory-rehabilitation': { sessions: [old('detection', 'اكتشاف الصوت', 9, 3, { present: true }), old('discrimination', 'التمييز 1', 8, 4), old('discrimination', 'التمييز 2', 7, 2), old('memory', 'الذاكرة', 6, 1), { ...old('identification', '', 5, 4), partial: true }, { id: 'e', date: ago(1), lang: 'en', mode: 'road', day: 'far-1', done: true, records: Array(5).fill({ s: 'far', g: 'who', ok: 0 }) }], intervention: { goals: [{ id: 'S1.1', rating: 40 }, { id: 'S1.2', rating: null }, { id: 'S3.1', rating: 100, achieved: '2026-12-01' }] } } } };
+const board = app(null).InterventionGoals, est = board.estimate(child), moved = board.migrate(child.soundApps['auditory-rehabilitation'].intervention.goals).goals; assert.deepEqual([est.hear.percent, est.far.percent, est.near.percent, est['en-far'].percent], [75, 100, 50, 0]); assert.deepEqual(moved.map(g => [g.id, g.rating, !!g.achieved]), [['hear', null, false], ['far', null, false]]); assert.ok(board.short('en-act') && board.short('act')); assert.equal(app('ar').InterventionGoals.sessions(child).length, 4); assert.equal(app('en').InterventionGoals.sessions(child).length, 1);
+for (const G of [board, app('ar').InterventionGoals, app('en').InterventionGoals]) { const ids = G.GOALS.flatMap(g => g.short.map(s => s.id)); assert.equal(new Set(ids).size, ids.length); for (const g of G.GOALS) for (const s of g.sources) assert.ok(G.SOURCES[s], s); for (const p of G.PLANS) for (const id of p.goals) assert.ok(G.short(id), id); }
+// The shared English dictionary has no Arabic on its English side.
+const en = {}; new Function('globalThis', read('lang-en-data.js'))(en); assert.ok(en.EN_DATA.ui.length > 100 && [...en.EN_DATA.ui, ...en.EN_DATA.patterns].every(x => !/[\u0600-\u06ff]/.test(x[1])));
+// The app never links back to the website or the clinic boards.
+for (const f of ['../index.html', '../detection.html', '../memory.html', ...fs.readdirSync(A).filter(f => /\.(js|css)$/.test(f))]) assert.ok(!/speech-website|hamada013\.github\.io\/tools|assets\/site\/|tools\.html|(?:^|["'`/])(?:forms|resources)\.html|href="\.\.\//.test(read(f)), f + ' links back');
+console.log('ok model');
